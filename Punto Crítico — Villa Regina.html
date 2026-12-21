@@ -1,0 +1,2061 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Punto Crítico — Villa Regina</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Leaflet CSS & JS (OpenStreetMap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Pines personalizados del mapa */
+        .custom-pin-wrapper {
+            position: relative;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .custom-pin {
+            width: 34px;
+            height: 34px;
+            border-radius: 50% 50% 50% 0;
+            transform: rotate(-45deg);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 2.5px solid #ffffff;
+            box-shadow: 0 5px 12px rgba(15, 23, 42, 0.38);
+            position: relative;
+            z-index: 2;
+            transition: transform 0.2s ease;
+        }
+        .custom-pin:hover {
+            transform: rotate(-45deg) scale(1.12);
+        }
+        .custom-pin i {
+            transform: rotate(45deg);
+            color: #ffffff;
+            font-size: 14px;
+        }
+        .pin-media-badge {
+            position: absolute;
+            top: -2px;
+            right: -2px;
+            width: 18px;
+            height: 18px;
+            border-radius: 9999px;
+            background: #0f172a;
+            color: #ffffff;
+            border: 1.5px solid #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 8px;
+            z-index: 4;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+        }
+        .pin-pulse {
+            position: absolute;
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            z-index: 1;
+            animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            opacity: 0.7;
+        }
+        @keyframes pulseRing {
+            0% { transform: scale(0.8); opacity: 0.75; }
+            75% { transform: scale(1.7); opacity: 0; }
+            100% { transform: scale(1.7); opacity: 0; }
+        }
+
+        /* Animaciones suaves */
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.96); }
+            to { opacity: 1; transform: scale(1); }
+        }
+        @keyframes slideUpSheet {
+            from { opacity: 0; transform: translateY(24px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-modal { animation: fadeInScale 0.2s ease-out forwards; }
+        .animate-sheet { animation: slideUpSheet 0.22s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen flex flex-col overflow-x-hidden pb-20 md:pb-0">
+
+    <!-- ==================== BANNER DE PERMISOS FIREBASE (SI HAY PERMISSION_DENIED) ==================== -->
+    <div id="permission-banner" class="hidden bg-red-600 text-white px-4 py-3 text-xs sm:text-sm z-50">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div class="flex items-start gap-2.5">
+                <i class="fa-solid fa-lock text-amber-300 text-base mt-0.5 shrink-0"></i>
+                <div>
+                    <p class="font-extrabold">Firebase bloqueó la lectura/escritura (PERMISSION_DENIED)</p>
+                    <p class="text-red-100 mt-0.5">
+                        Entrá a <strong>Firebase Console → Realtime Database → pestaña Reglas</strong>, pegá
+                        <code class="bg-red-800/80 px-1.5 py-0.5 rounded font-mono">{ "rules": { ".read": true, ".write": true } }</code>
+                        y tocá <strong>Publicar</strong>.
+                    </p>
+                </div>
+            </div>
+            <button onclick="location.reload()" class="self-start sm:self-center px-3 py-1.5 bg-white text-red-700 font-bold rounded-xl text-xs shrink-0 hover:bg-red-50 transition">
+                Reintentar
+            </button>
+        </div>
+    </div>
+
+    <!-- ==================== ENCABEZADO SUPERIOR ==================== -->
+    <header class="bg-[#0f172a] text-white sticky top-0 z-40 shadow-md border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-3 sm:px-5 h-16 flex items-center justify-between gap-2">
+            <!-- Marca + Estado Online -->
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div onclick="switchView('map')" class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 flex items-center justify-center shadow-lg shadow-orange-600/30 shrink-0 cursor-pointer">
+                    <i class="fa-solid fa-location-dot text-white text-lg"></i>
+                </div>
+                <div class="leading-tight min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h1 onclick="switchView('map')" class="font-extrabold text-base sm:text-lg tracking-tight cursor-pointer">Punto Crítico</h1>
+                        <span id="connection-pill" class="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
+                            <span id="connection-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                            <span id="connection-text">Conectando...</span>
+                        </span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 font-medium truncate">
+                        Villa Regina, RN · <span id="header-active-count" class="text-orange-400 font-bold">0 activos</span>
+                    </p>
+                </div>
+            </div>
+
+            <!-- Navegación Desktop -->
+            <nav class="hidden md:flex items-center gap-1.5 bg-slate-800/80 p-1 rounded-2xl border border-slate-700/60">
+                <button onclick="switchView('map')" data-nav="map" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 bg-orange-600 text-white">
+                    <i class="fa-solid fa-map-location-dot"></i> Mapa
+                </button>
+                <button onclick="switchView('list')" data-nav="list" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700">
+                    <i class="fa-solid fa-list-ul"></i> Listado
+                </button>
+                <button onclick="switchView('report')" data-nav="report" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700">
+                    <i class="fa-solid fa-circle-plus"></i> Reportar
+                </button>
+                <button onclick="switchView('admin')" data-nav="admin" class="nav-btn px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 text-slate-300 hover:text-white hover:bg-slate-700 relative">
+                    <i class="fa-solid fa-shield-halved"></i> Admin
+                    <span id="nav-pending-badge-desktop" class="hidden absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-extrabold px-1.5 rounded-full shadow">0</span>
+                </button>
+            </nav>
+
+            <!-- Botón rápido Reportar en móvil -->
+            <button onclick="switchView('report')" class="md:hidden px-3 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 active:scale-95 text-white text-xs font-bold flex items-center gap-1.5 shadow-md transition shrink-0">
+                <i class="fa-solid fa-plus"></i> Reportar
+            </button>
+        </div>
+    </header>
+
+    <!-- ==================== CONTENIDO PRINCIPAL ==================== -->
+    <main class="flex-1 flex flex-col w-full">
+
+        <!-- ==================== PESTAÑA 1: MAPA PÚBLICO ==================== -->
+        <section id="view-map" class="view-section flex-1 flex flex-col">
+            <!-- Barra de Filtros y Buscador -->
+            <div class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2.5 shadow-sm z-30">
+                <div class="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+                    <!-- Chips deslizables de Categorías -->
+                    <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 lg:pb-0">
+                        <button onclick="setMapFilter('categoria', 'all')" data-cat="all" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-bold bg-[#0f172a] text-white transition">
+                            Todas
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'iluminacion')" data-cat="iluminacion" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-amber-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Iluminación
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'baches')" data-cat="baches" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-orange-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-orange-500"></span> Baches
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'basura')" data-cat="basura" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-emerald-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Basura
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'canerias')" data-cat="canerias" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-sky-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-sky-600"></span> Cañerías
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'senalizacion')" data-cat="senalizacion" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-red-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-red-600"></span> Señalización
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'servicios')" data-cat="servicios" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-violet-100 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-violet-600"></span> Servicios
+                        </button>
+                        <button onclick="setMapFilter('categoria', 'otros')" data-cat="otros" class="map-cat-btn shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition flex items-center gap-1.5">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-600"></span> Otros
+                        </button>
+                    </div>
+
+                    <!-- Buscador y Filtro de Estado -->
+                    <div class="flex items-center gap-2 shrink-0">
+                        <div class="relative flex-1 sm:flex-initial">
+                            <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                            <input type="text" id="map-search-input" oninput="setMapFilter('search', this.value)" placeholder="Buscar calle o barrio..." class="w-full sm:w-48 pl-8 pr-3 py-1.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                        </div>
+                        <select id="map-status-filter" onchange="setMapFilter('estado', this.value)" class="text-xs font-semibold bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-orange-500">
+                            <option value="all">Todos</option>
+                            <option value="activo">🔴 Activo</option>
+                            <option value="en_reparacion">🟠 En reparación</option>
+                            <option value="resuelto">🟢 Resuelto</option>
+                        </select>
+                        <span id="map-counter-badge" class="text-xs font-extrabold bg-orange-100 text-orange-700 px-2.5 py-1.5 rounded-xl shrink-0">
+                            0 puntos
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Contenedor del Mapa -->
+            <div class="relative flex-1 w-full min-h-[calc(100vh-14.5rem)] md:min-h-[calc(100vh-8.5rem)]">
+                <div id="public-map" class="w-full h-full absolute inset-0 z-10"></div>
+
+                <!-- Botón centrar Villa Regina -->
+                <button onclick="centerOnVillaRegina()" title="Centrar en Villa Regina" class="absolute bottom-5 left-3 sm:left-5 z-20 bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs px-3.5 py-2.5 rounded-xl shadow-lg border border-slate-200 flex items-center gap-2 transition active:scale-95">
+                    <i class="fa-solid fa-crosshairs text-orange-600"></i> Villa Regina
+                </button>
+
+                <!-- Botón flotante rápido para reportar -->
+                <button onclick="switchView('report')" class="absolute bottom-5 right-3 sm:right-5 z-20 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-extrabold text-xs sm:text-sm px-4 py-3 rounded-2xl shadow-xl shadow-orange-600/30 flex items-center gap-2 transition active:scale-95">
+                    <i class="fa-solid fa-camera"></i> Marcar punto crítico
+                </button>
+
+                <!-- Bottom Sheet al tocar un Pin -->
+                <div id="map-bottom-sheet" class="hidden absolute bottom-3 inset-x-3 sm:left-auto sm:right-5 sm:bottom-5 sm:w-[390px] z-30 bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden animate-sheet">
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== PESTAÑA 2: LISTADO PÚBLICO ==================== -->
+        <section id="view-list" class="view-section hidden max-w-6xl mx-auto w-full px-4 py-6 space-y-5">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-2xl font-extrabold text-slate-900">Reportes de Villa Regina</h2>
+                    <p class="text-sm text-slate-500">Todos los puntos publicados en tiempo real. Tocá cualquier foto o video para abrir el visor.</p>
+                </div>
+                <button onclick="switchView('report')" class="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+                    <i class="fa-solid fa-plus"></i> Nuevo reporte
+                </button>
+            </div>
+
+            <!-- Filtros del Listado -->
+            <div class="bg-white p-3.5 rounded-2xl border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                    <input type="text" id="list-search-input" oninput="renderPublicList()" placeholder="Buscar barrio, calle o descripción..." class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                </div>
+                <select id="list-category-filter" onchange="renderPublicList()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                    <option value="all">Todas las categorías</option>
+                    <option value="iluminacion">Falta de iluminación</option>
+                    <option value="baches">Baches / Pozos</option>
+                    <option value="basura">Basura acumulada</option>
+                    <option value="canerias">Cañerías rotas</option>
+                    <option value="senalizacion">Falta de señalización</option>
+                    <option value="servicios">Corte / Falta de servicios</option>
+                    <option value="otros">Otros en vía pública</option>
+                </select>
+                <select id="list-status-filter" onchange="renderPublicList()" class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                    <option value="all">Todos los estados</option>
+                    <option value="activo">🔴 Activo</option>
+                    <option value="en_reparacion">🟠 En reparación</option>
+                    <option value="resuelto">🟢 Resuelto</option>
+                </select>
+            </div>
+
+            <!-- Grilla de Reportes -->
+            <div id="public-list-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        </section>
+
+        <!-- ==================== PESTAÑA 3: NUEVO REPORTE CIUDADANO ==================== -->
+        <section id="view-report" class="view-section hidden max-w-3xl mx-auto w-full px-4 py-6 space-y-5">
+            <!-- Banner de Advertencia Obligatorio -->
+            <div class="bg-amber-50 border-2 border-red-400/80 rounded-3xl p-4 sm:p-5 flex items-start gap-3.5 shadow-sm">
+                <div class="w-10 h-10 rounded-2xl bg-red-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div class="space-y-1">
+                    <h3 class="font-extrabold text-red-950 text-sm sm:text-base">Solo ámbito público de Villa Regina</h3>
+                    <p class="text-xs sm:text-sm text-amber-950 leading-relaxed">
+                        No subas fotos ni videos de <strong>propiedades privadas, interiores, patentes ni rostros</strong>.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Banner de éxito post-envío -->
+            <div id="report-sent-banner" class="hidden bg-emerald-50 border-2 border-emerald-400 rounded-3xl p-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <div>
+                        <p class="text-sm font-extrabold text-emerald-950">¡Reporte enviado online!</p>
+                        <p id="report-sent-subtext" class="text-xs text-emerald-800"></p>
+                    </div>
+                </div>
+                <button onclick="document.getElementById('report-sent-banner').classList.add('hidden')" class="text-emerald-700 hover:text-emerald-950 p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Formulario -->
+            <form id="report-form" onsubmit="handleReportSubmit(event)" class="bg-white rounded-3xl border border-slate-200 shadow-sm p-5 sm:p-7 space-y-6">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-slate-900">Nuevo Reporte Ciudadano</h2>
+                    <p id="form-mode-hint" class="text-xs sm:text-sm text-slate-500 mt-1">Completá los datos y marcá el punto exacto en el mapa.</p>
+                </div>
+
+                <!-- 1. Categoría -->
+                <div>
+                    <label class="block text-sm font-bold text-slate-800 mb-2.5">1. Categoría del problema *</label>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                        <button type="button" onclick="selectFormCategory('iluminacion')" data-form-cat="iluminacion" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-amber-400 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center"><i class="fa-solid fa-lightbulb"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Falta de iluminación</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('baches')" data-form-cat="baches" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-orange-500 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center"><i class="fa-solid fa-road-circle-exclamation"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Baches / Pozos</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('basura')" data-form-cat="basura" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-emerald-600 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center"><i class="fa-solid fa-trash-can"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Basura acumulada</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('canerias')" data-form-cat="canerias" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-sky-500 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center"><i class="fa-solid fa-droplet"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Cañerías rotas</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('senalizacion')" data-form-cat="senalizacion" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-red-500 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-red-100 text-red-700 flex items-center justify-center"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Falta de señalización</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('servicios')" data-form-cat="servicios" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-violet-500 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center"><i class="fa-solid fa-bolt"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Corte / Falta de servicios</span>
+                        </button>
+                        <button type="button" onclick="selectFormCategory('otros')" data-form-cat="otros" class="cat-choice p-3 rounded-2xl border-2 border-slate-200 hover:border-slate-500 text-left transition flex flex-col gap-1.5">
+                            <span class="w-8 h-8 rounded-xl bg-slate-200 text-slate-700 flex items-center justify-center"><i class="fa-solid fa-wrench"></i></span>
+                            <span class="text-xs font-bold text-slate-800">Otros en vía pública</span>
+                        </button>
+                    </div>
+                    <input type="hidden" id="form-categoria">
+
+                    <!-- Chips dinámicos para Corte / Falta de servicios -->
+                    <div id="service-type-container" class="hidden mt-4 p-4 bg-violet-50 border border-violet-200 rounded-2xl space-y-2.5">
+                        <label class="block text-xs font-extrabold text-violet-900 uppercase tracking-wide">
+                            <i class="fa-solid fa-bolt mr-1"></i> ¿Qué servicio falta o está cortado? *
+                        </label>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="selectServiceType('Electricidad / Luz')" data-service="Electricidad / Luz" class="service-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-white border-2 border-violet-200 text-violet-900 hover:border-violet-500 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-bolt text-amber-500"></i> Electricidad / Luz
+                            </button>
+                            <button type="button" onclick="selectServiceType('Agua')" data-service="Agua" class="service-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-white border-2 border-violet-200 text-violet-900 hover:border-violet-500 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-faucet-drip text-sky-500"></i> Agua
+                            </button>
+                            <button type="button" onclick="selectServiceType('Gas')" data-service="Gas" class="service-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-white border-2 border-violet-200 text-violet-900 hover:border-violet-500 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-fire-flame-simple text-orange-500"></i> Gas
+                            </button>
+                            <button type="button" onclick="selectServiceType('Otro servicio')" data-service="Otro servicio" class="service-chip px-3.5 py-2 rounded-xl text-xs font-bold bg-white border-2 border-violet-200 text-violet-900 hover:border-violet-500 transition flex items-center gap-1.5">
+                                <i class="fa-solid fa-screwdriver-wrench text-slate-500"></i> Otro servicio
+                            </button>
+                        </div>
+                        <input type="hidden" id="form-subservicio">
+                    </div>
+                </div>
+
+                <!-- 2. Barrio y Calle -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label for="form-barrio" class="block text-sm font-bold text-slate-800 mb-1.5">2. Barrio *</label>
+                        <input type="text" id="form-barrio" list="regina-neighborhoods" required placeholder="Ej: Centro, Barrio Este, Pretto..." class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                        <datalist id="regina-neighborhoods">
+                            <option value="Centro">
+                            <option value="Barrio Este">
+                            <option value="Barrio Nuevo">
+                            <option value="Barrio Pretto">
+                            <option value="Barrio Malvinas">
+                            <option value="Barrio Villa Obrera">
+                            <option value="Barrio 25 de Mayo">
+                            <option value="Barrio San Martín">
+                            <option value="Barrio Belgrano">
+                            <option value="Barrio Antártida">
+                            <option value="Barrio Don Bosco">
+                            <option value="Barrio Matadero">
+                            <option value="Barrio Parque Industrial">
+                            <option value="Barrio Borgatti">
+                            <option value="Barrio Frutillar">
+                            <option value="Barrio Gardín">
+                            <option value="Barrio Mitre">
+                            <option value="Barrio 120 Viviendas">
+                            <option value="Barrio 80 Viviendas">
+                        </datalist>
+                    </div>
+                    <div>
+                        <label for="form-calle" class="block text-sm font-bold text-slate-800 mb-1.5">Calle / Intersección *</label>
+                        <input type="text" id="form-calle" required placeholder="Ej: Av. Rivadavia 450, esq. España" class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                    </div>
+                </div>
+
+                <!-- 3. Mini-mapa interactivo -->
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="block text-sm font-bold text-slate-800">3. Ubicación exacta en el mapa *</label>
+                        <button type="button" onclick="useMyGPS()" class="px-3 py-1.5 rounded-xl bg-[#0f172a] hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 transition active:scale-95">
+                            <i class="fa-solid fa-location-crosshairs text-orange-400"></i> Usar mi ubicación GPS
+                        </button>
+                    </div>
+                    <p class="text-xs text-slate-500">Tocá el mapa o arrastrá el pin hasta el punto exacto.</p>
+                    <div id="picker-map" class="w-full h-64 rounded-2xl border-2 border-slate-200 overflow-hidden z-10"></div>
+                    <div class="text-[11px] text-slate-400 font-mono flex items-center justify-between">
+                        <span id="picker-coords-text">Lat: -39.10000, Lng: -67.08330</span>
+                        <span>Villa Regina, RN</span>
+                    </div>
+                </div>
+
+                <!-- 4. Descripción -->
+                <div>
+                    <label for="form-descripcion" class="block text-sm font-bold text-slate-800 mb-1.5">4. Descripción del problema *</label>
+                    <textarea id="form-descripcion" rows="3" required placeholder="Contanos qué pasa, hace cuánto está así o qué peligro representa..." class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"></textarea>
+                </div>
+
+                <!-- 5. Foto o Video -->
+                <div class="space-y-2.5">
+                    <label class="block text-sm font-bold text-slate-800">5. Foto o video corto (opcional pero recomendado)</label>
+                    <div id="media-dropzone" class="relative border-2 border-dashed border-slate-300 hover:border-orange-400 rounded-2xl p-6 text-center bg-slate-50 transition cursor-pointer" onclick="document.getElementById('form-media-input').click()">
+                        <input type="file" id="form-media-input" accept="image/*,video/*" class="hidden" onchange="handleMediaSelected(event)">
+                        <div class="space-y-2">
+                            <div class="w-12 h-12 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center mx-auto text-xl">
+                                <i class="fa-solid fa-camera-retro"></i>
+                            </div>
+                            <p class="text-sm font-bold text-slate-700">Tocá para sacar foto, grabar video o elegir de la galería</p>
+                            <p class="text-xs text-slate-500">Fotos comprimidas automáticamente (&lt;300 KB). Videos cortos hasta 4.5 MB.</p>
+                        </div>
+                    </div>
+
+                    <!-- Vista previa -->
+                    <div id="media-preview-box" class="hidden relative rounded-2xl overflow-hidden border border-slate-200 bg-slate-900">
+                        <img id="preview-img" class="hidden w-full max-h-72 object-contain mx-auto" alt="Vista previa">
+                        <video id="preview-video" class="hidden w-full max-h-72 mx-auto" controls playsinline></video>
+                        <button type="button" onclick="clearMediaSelection()" class="absolute top-2.5 right-2.5 bg-slate-900/80 hover:bg-red-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1.5 transition">
+                            <i class="fa-solid fa-trash"></i> Quitar
+                        </button>
+                        <div id="media-info-badge" class="absolute bottom-2.5 left-2.5 bg-slate-900/80 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg"></div>
+                    </div>
+
+                    <!-- Barra de progreso real -->
+                    <div id="upload-progress-wrap" class="hidden space-y-1.5 p-3 bg-orange-50 border border-orange-200 rounded-2xl">
+                        <div class="flex justify-between text-xs font-bold text-orange-900">
+                            <span id="upload-progress-label">Subiendo video...</span>
+                            <span id="upload-progress-pct">0%</span>
+                        </div>
+                        <div class="w-full h-2.5 bg-orange-200 rounded-full overflow-hidden">
+                            <div id="upload-progress-bar" class="h-full bg-orange-600 transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 6. Declaración jurada obligatoria -->
+                <label class="flex items-start gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer hover:bg-slate-100 transition">
+                    <input type="checkbox" id="form-public-declaration" required class="mt-1 w-4 h-4 accent-orange-600 rounded shrink-0">
+                    <span class="text-xs sm:text-sm text-slate-700 font-medium leading-relaxed">
+                        <strong>Confirmo que el reporte corresponde a la vía pública de Villa Regina y no expone propiedad privada.</strong>
+                    </span>
+                </label>
+
+                <!-- Botón Enviar -->
+                <button type="submit" id="submit-report-btn" class="w-full py-3.5 px-6 bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-500 hover:to-red-500 text-white font-extrabold text-sm sm:text-base rounded-2xl shadow-lg shadow-orange-600/25 flex items-center justify-center gap-2 transition active:scale-[0.99]">
+                    <i class="fa-solid fa-cloud-arrow-up"></i> Enviar reporte online
+                </button>
+            </form>
+        </section>
+
+        <!-- ==================== PESTAÑA 4: PANEL DE MODERACIÓN (ADMIN) ==================== -->
+        <section id="view-admin" class="view-section hidden max-w-5xl mx-auto w-full px-4 py-6">
+            <!-- Login PIN -->
+            <div id="admin-login-box" class="max-w-md mx-auto bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center space-y-5 mt-6">
+                <div class="w-14 h-14 rounded-2xl bg-[#0f172a] text-orange-400 flex items-center justify-center mx-auto text-2xl shadow-md">
+                    <i class="fa-solid fa-shield-halved"></i>
+                </div>
+                <div>
+                    <h2 class="text-xl font-extrabold text-slate-900">Panel de Moderación</h2>
+                    <p class="text-sm text-slate-500 mt-1">Ingresá tu PIN para moderar los reportes de Villa Regina.</p>
+                </div>
+                <form onsubmit="handleAdminLogin(event)" class="space-y-3">
+                    <input type="password" id="admin-pin-input" required placeholder="PIN de administrador (inicial: REGINA2026)" class="w-full px-4 py-3 text-center tracking-widest font-bold bg-slate-50 border border-slate-200 rounded-2xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                    <button type="submit" class="w-full py-3 bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-sm rounded-2xl transition">
+                        Ingresar al Panel
+                    </button>
+                </form>
+            </div>
+
+            <!-- Dashboard Admin -->
+            <div id="admin-dashboard" class="hidden space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-2xl font-extrabold text-slate-900">Moderación · Villa Regina</h2>
+                        <p class="text-sm text-slate-500">Recibís en vivo los reportes enviados desde cualquier celular.</p>
+                    </div>
+                    <button onclick="logoutAdmin()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl self-start sm:self-auto transition">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i> Cerrar sesión
+                    </button>
+                </div>
+
+                <!-- Métricas -->
+                <div class="grid grid-cols-3 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-bold text-slate-400 uppercase">Pendientes</p>
+                        <p id="metric-pending" class="text-2xl font-extrabold text-orange-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-bold text-slate-400 uppercase">Publicados</p>
+                        <p id="metric-published" class="text-2xl font-extrabold text-emerald-600 mt-1">0</p>
+                    </div>
+                    <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+                        <p class="text-xs font-bold text-slate-400 uppercase">Rechazados</p>
+                        <p id="metric-rejected" class="text-2xl font-extrabold text-red-600 mt-1">0</p>
+                    </div>
+                </div>
+
+                <!-- Sub-pestañas Admin -->
+                <div class="flex items-center gap-2 border-b border-slate-200 pb-2.5 overflow-x-auto no-scrollbar">
+                    <button onclick="switchAdminTab('pending')" data-admin-tab="pending" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-[#0f172a] text-white flex items-center gap-2 shrink-0">
+                        Pendientes
+                        <span id="admin-tab-pending-count" class="bg-orange-500 text-white text-xs px-2 py-0.5 rounded-full">0</span>
+                    </button>
+                    <button onclick="switchAdminTab('published')" data-admin-tab="published" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-600 hover:bg-slate-100 shrink-0">
+                        Publicados
+                    </button>
+                    <button onclick="switchAdminTab('rejected')" data-admin-tab="rejected" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-600 hover:bg-slate-100 shrink-0">
+                        Rechazados
+                    </button>
+                    <button onclick="switchAdminTab('settings')" data-admin-tab="settings" class="admin-tab-btn px-4 py-2 rounded-xl text-sm font-bold bg-white text-slate-600 hover:bg-slate-100 shrink-0">
+                        Configuración
+                    </button>
+                </div>
+
+                <!-- Contenido Sub-pestañas -->
+                <div id="admin-tab-pending" class="admin-tab-content space-y-4"></div>
+                <div id="admin-tab-published" class="admin-tab-content hidden space-y-3"></div>
+                <div id="admin-tab-rejected" class="admin-tab-content hidden space-y-3"></div>
+
+                <!-- Sub-pestaña Configuración -->
+                <div id="admin-tab-settings" class="admin-tab-content hidden space-y-5">
+                    <!-- Switch Moderación previa vs Publicación directa -->
+                    <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                        <div>
+                            <h3 class="font-extrabold text-slate-900 text-base">Modo de publicación</h3>
+                            <p class="text-xs sm:text-sm text-slate-500 mt-1">Sincronizado en tiempo real en Firebase para todos los celulares.</p>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button type="button" onclick="setAutoApprove(false)" id="mode-btn-pre" class="p-4 rounded-2xl border-2 text-left transition space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-extrabold text-sm text-slate-900">🛡️ Moderación previa</span>
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Recomendado</span>
+                                </div>
+                                <p class="text-xs text-slate-500">Los reportes llegan primero a Pendientes para filtrar propiedad privada antes de salir al mapa.</p>
+                            </button>
+                            <button type="button" onclick="setAutoApprove(true)" id="mode-btn-direct" class="p-4 rounded-2xl border-2 text-left transition space-y-1">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-extrabold text-sm text-slate-900">⚡ Publicación directa online</span>
+                                </div>
+                                <p class="text-xs text-slate-500">Salen al instante en el mapa público para todos y podés bajarlos si incumplen las reglas.</p>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Cambiar PIN -->
+                    <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-3">
+                        <h3 class="font-extrabold text-slate-900 text-base">Cambiar PIN de administrador</h3>
+                        <div class="flex flex-col sm:flex-row gap-2.5">
+                            <input type="text" id="new-admin-pin" placeholder="Nuevo PIN (mín. 4 caracteres)" class="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500">
+                            <button onclick="updateAdminPin()" class="px-5 py-2.5 bg-[#0f172a] hover:bg-slate-800 text-white font-bold text-sm rounded-xl transition">
+                                Guardar PIN
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Estado de la red y Ejemplos -->
+                    <div class="bg-white rounded-3xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="font-extrabold text-slate-900 text-base">Estado de la red Firebase</h3>
+                            <span id="settings-conn-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800">Conectado</span>
+                        </div>
+                        <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                            <p class="text-slate-500">Base de datos conectada:</p>
+                            <p class="font-mono font-bold text-slate-800 break-all">punto-critico-regina-default-rtdb.firebaseio.com</p>
+                            <p class="text-slate-600 pt-1">Total de reportes en la base: <strong id="settings-total-reports">0</strong></p>
+                        </div>
+                        <div class="flex flex-wrap gap-2.5 pt-1">
+                            <button onclick="loadDemoReports()" id="load-demo-btn" class="px-4 py-2.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs sm:text-sm rounded-xl transition inline-flex items-center gap-2">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> Cargar 6 ejemplos de Villa Regina
+                            </button>
+                            <button onclick="deleteDemoReports()" id="delete-demo-btn" class="px-4 py-2.5 bg-slate-200 hover:bg-red-100 hover:text-red-700 text-slate-700 font-bold text-xs sm:text-sm rounded-xl transition inline-flex items-center gap-2">
+                                <i class="fa-solid fa-broom"></i> Borrar ejemplos
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ==================== NAVEGACIÓN INFERIOR (MÓVIL) ==================== -->
+    <nav class="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 z-40 px-2 py-1.5 flex items-center justify-around shadow-[0_-4px_15px_rgba(0,0,0,0.06)]">
+        <button onclick="switchView('map')" data-nav-mobile="map" class="nav-mobile-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-orange-600 font-bold text-[11px]">
+            <i class="fa-solid fa-map-location-dot text-lg"></i>
+            <span>Mapa</span>
+        </button>
+        <button onclick="switchView('list')" data-nav-mobile="list" class="nav-mobile-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-semibold text-[11px]">
+            <i class="fa-solid fa-list-ul text-lg"></i>
+            <span>Listado</span>
+        </button>
+        <button onclick="switchView('report')" data-nav-mobile="report" class="nav-mobile-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-semibold text-[11px]">
+            <i class="fa-solid fa-circle-plus text-lg"></i>
+            <span>Reportar</span>
+        </button>
+        <button onclick="switchView('admin')" data-nav-mobile="admin" class="nav-mobile-btn flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-slate-500 font-semibold text-[11px] relative">
+            <i class="fa-solid fa-shield-halved text-lg"></i>
+            <span>Admin</span>
+            <span id="nav-pending-badge-mobile" class="hidden absolute top-0 right-1 bg-red-500 text-white text-[9px] font-extrabold px-1.5 rounded-full">0</span>
+        </button>
+    </nav>
+
+    <!-- ==================== VISOR MULTIMEDIA A PANTALLA COMPLETA (LIGHTBOX) ==================== -->
+    <div id="media-lightbox" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-md flex flex-col overflow-y-auto">
+        <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+                <span id="lb-category-badge" class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg shrink-0"></span>
+                <span id="lb-service-badge" class="hidden inline-flex items-center gap-1 text-xs font-extrabold px-2.5 py-1 rounded-lg bg-violet-600 text-white shrink-0"></span>
+            </div>
+            <button onclick="closeLightbox()" class="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition shrink-0" title="Cerrar visor">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+
+        <div class="flex-1 flex items-center justify-center p-3 sm:p-6 min-h-[45vh] relative">
+            <div id="lb-loading" class="hidden flex flex-col items-center gap-3 text-white/90 w-64">
+                <i class="fa-solid fa-spinner fa-spin text-3xl text-orange-400"></i>
+                <span id="lb-loading-text" class="text-xs font-semibold">Descargando video...</span>
+                <div class="w-full h-2 bg-white/15 rounded-full overflow-hidden">
+                    <div id="lb-loading-bar" class="h-full bg-orange-500 transition-all duration-150" style="width: 0%"></div>
+                </div>
+            </div>
+            <img id="lb-image" class="hidden max-w-full max-h-[65vh] rounded-2xl shadow-2xl object-contain" alt="Evidencia del punto crítico">
+            <video id="lb-video" class="hidden max-w-full max-h-[65vh] rounded-2xl shadow-2xl bg-black" controls autoplay playsinline></video>
+        </div>
+
+        <div class="bg-slate-900 border-t border-white/10 p-4 sm:p-6 text-white shrink-0">
+            <div class="max-w-3xl mx-auto space-y-3">
+                <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                        <h3 id="lb-street" class="text-lg sm:text-xl font-extrabold leading-tight"></h3>
+                        <p id="lb-neighborhood" class="text-xs sm:text-sm text-slate-400 font-medium mt-0.5"></p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span id="lb-status-badge" class="text-xs font-bold px-2.5 py-1 rounded-lg"></span>
+                        <span id="lb-date" class="text-xs text-slate-400"></span>
+                    </div>
+                </div>
+                <p id="lb-description" class="text-sm text-slate-200 leading-relaxed"></p>
+                <div class="flex flex-wrap items-center gap-2.5 pt-2">
+                    <button onclick="confirmSelectedReport()" class="flex-1 sm:flex-initial px-4 py-2.5 bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-thumbs-up"></i>
+                        <span id="lb-confirm-text">Confirmar problema (+1)</span>
+                    </button>
+                    <button onclick="locateFromLightbox()" class="flex-1 sm:flex-initial px-4 py-2.5 bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm rounded-xl flex items-center justify-center gap-2 transition">
+                        <i class="fa-solid fa-location-dot text-orange-400"></i> Ver en el mapa
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL DE RECHAZO (ADMIN) ==================== -->
+    <div id="reject-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl p-6 space-y-4 animate-modal">
+            <h3 class="text-lg font-extrabold text-slate-900">Rechazar Reporte</h3>
+            <p class="text-sm text-slate-500">Elegí el motivo por el cual no se publica en el mapa de Villa Regina.</p>
+            <div class="space-y-2">
+                <button onclick="confirmReject('Propiedad privada')" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 font-semibold text-sm border border-slate-200 transition">🏠 Propiedad privada</button>
+                <button onclick="confirmReject('Fuera de Villa Regina')" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 font-semibold text-sm border border-slate-200 transition">📍 Fuera de Villa Regina</button>
+                <button onclick="confirmReject('Imagen no clara')" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 font-semibold text-sm border border-slate-200 transition">📷 Imagen no clara</button>
+                <button onclick="confirmReject('Reporte duplicado')" class="w-full text-left px-4 py-2.5 rounded-xl bg-slate-50 hover:bg-red-50 hover:text-red-700 font-semibold text-sm border border-slate-200 transition">📑 Reporte duplicado</button>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex gap-2">
+                <input type="text" id="custom-reject-reason" placeholder="Otro motivo personalizado..." class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-red-500">
+                <button onclick="confirmCustomReject()" class="px-3.5 py-2 bg-red-600 hover:bg-red-700 text-white font-bold text-xs rounded-xl transition">Rechazar</button>
+            </div>
+            <button onclick="closeRejectModal()" class="w-full py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold text-sm rounded-xl transition">Cancelar</button>
+        </div>
+    </div>
+
+    <!-- ==================== TOASTS ==================== -->
+    <div id="toast-container" class="fixed top-20 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+    <!-- ==================== LÓGICA FIREBASE REALTIME DATABASE + MAPA ==================== -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getDatabase, ref, onValue, push, set, update, remove, get, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+        // Configuración exacta de Firebase Realtime Database del proyecto
+        const firebaseConfig = {
+            apiKey: "AIzaSyDBy_nBNoeJ1rDlXQQjYIXixwlYtGIFBPU",
+            authDomain: "punto-critico-regina.firebaseapp.com",
+            databaseURL: "https://punto-critico-regina-default-rtdb.firebaseio.com",
+            projectId: "punto-critico-regina",
+            storageBucket: "punto-critico-regina.firebasestorage.app",
+            messagingSenderId: "984775629593",
+            appId: "1:984775629593:web:58e1598e94290a473e0388"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        // Coordenadas centrales de Villa Regina, Río Negro
+        const VILLA_REGINA_COORDS = [-39.1000, -67.0833];
+
+        // Estado global sincronizado en vivo con Firebase RTDB
+        let allReports = [];
+        let appSettings = {
+            adminPin: 'REGINA2026',
+            autoApprove: false
+        };
+
+        // Caché en memoria de videos descargados y control simple de votos en el dispositivo
+        const videoMemoryCache = new Map();
+        const confirmedIds = new Set(JSON.parse(sessionStorage.getItem('pc_vr_confirmed') || '[]'));
+
+        let isAdminLoggedIn = false;
+        let mapFilters = { categoria: 'all', estado: 'all', search: '' };
+        let lightboxReportId = null;
+        let pendingRejectId = null;
+
+        // Estado del formulario
+        let formMedia = null; // { mediaType: 'image'|'video', mediaThumbnail: string, videoDataUrl?: string, videoMime?: string }
+        let pickerLatLng = { lat: VILLA_REGINA_COORDS[0], lng: VILLA_REGINA_COORDS[1] };
+
+        // Mapas Leaflet
+        let publicMap = null;
+        let publicMarkersLayer = null;
+        let pickerMap = null;
+        let pickerMarker = null;
+
+        const CATEGORIES = {
+            iluminacion:  { label: 'Falta de iluminación', color: '#f59e0b', bg: 'bg-amber-100 text-amber-900', icon: 'fa-lightbulb' },
+            baches:       { label: 'Baches / Pozos', color: '#f97316', bg: 'bg-orange-100 text-orange-900', icon: 'fa-road-circle-exclamation' },
+            basura:       { label: 'Basura acumulada', color: '#16a34a', bg: 'bg-emerald-100 text-emerald-900', icon: 'fa-trash-can' },
+            canerias:     { label: 'Cañerías rotas', color: '#0284c7', bg: 'bg-sky-100 text-sky-900', icon: 'fa-droplet' },
+            senalizacion: { label: 'Falta de señalización', color: '#dc2626', bg: 'bg-red-100 text-red-900', icon: 'fa-triangle-exclamation' },
+            servicios:    { label: 'Corte / Falta de servicios', color: '#7c3aed', bg: 'bg-violet-100 text-violet-900', icon: 'fa-bolt' },
+            otros:        { label: 'Otros en vía pública', color: '#475569', bg: 'bg-slate-200 text-slate-800', icon: 'fa-wrench' }
+        };
+
+        const WORK_STATUSES = {
+            activo:        { label: 'Activo', badge: 'bg-red-100 text-red-700', dot: '🔴' },
+            en_reparacion: { label: 'En reparación', badge: 'bg-amber-100 text-amber-800', dot: '🟠' },
+            resuelto:      { label: 'Resuelto', badge: 'bg-emerald-100 text-emerald-800', dot: '🟢' }
+        };
+
+        // ==================== ARRANQUE ====================
+        window.addEventListener('DOMContentLoaded', () => {
+            initPublicMap();
+            subscribeFirebase();
+        });
+
+        function handleFirebaseError(err) {
+            console.error('Firebase RTDB error:', err);
+            const msg = String(err?.code || err?.message || '');
+            if (msg.includes('PERMISSION_DENIED') || msg.includes('permission_denied')) {
+                document.getElementById('permission-banner').classList.remove('hidden');
+            }
+        }
+
+        function subscribeFirebase() {
+            // 1. Indicador en vivo de conexión (.info/connected)
+            onValue(ref(db, '.info/connected'), (snap) => {
+                const connected = snap.val() === true;
+                const pill = document.getElementById('connection-pill');
+                const dot = document.getElementById('connection-dot');
+                const text = document.getElementById('connection-text');
+                const badge = document.getElementById('settings-conn-badge');
+
+                if (connected) {
+                    pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+                    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+                    text.textContent = 'Online • En vivo';
+                    if (badge) {
+                        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800';
+                        badge.textContent = 'Online • En vivo';
+                    }
+                } else {
+                    pill.className = 'inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40';
+                    dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+                    text.textContent = 'Conectando...';
+                    if (badge) {
+                        badge.className = 'text-xs font-bold px-2.5 py-1 rounded-lg bg-amber-100 text-amber-800';
+                        badge.textContent = 'Conectando...';
+                    }
+                }
+            });
+
+            // 2. Configuración global (/settings)
+            onValue(ref(db, 'settings'), (snap) => {
+                const data = snap.val();
+                if (data) {
+                    if (data.adminPin) appSettings.adminPin = String(data.adminPin);
+                    if (typeof data.autoApprove === 'boolean') appSettings.autoApprove = data.autoApprove;
+                }
+                updateSettingsUI();
+            }, handleFirebaseError);
+
+            // 3. Reportes en tiempo real (/reportes)
+            onValue(ref(db, 'reportes'), (snap) => {
+                const val = snap.val();
+                if (val && typeof val === 'object') {
+                    allReports = Object.entries(val).map(([key, item]) => ({
+                        ...item,
+                        id: item.id || key
+                    }));
+                    allReports.sort((a, b) => (b.creadoEn || 0) - (a.creadoEn || 0));
+                } else {
+                    allReports = [];
+                }
+                refreshAllViews();
+            }, handleFirebaseError);
+        }
+
+        // ==================== REFRESCO DE TODAS LAS VISTAS ====================
+        function refreshAllViews() {
+            const approved = allReports.filter(r => r.moderacion === 'aprobado');
+            const activeCount = approved.filter(r => r.estado !== 'resuelto').length;
+            const pendingCount = allReports.filter(r => r.moderacion === 'pendiente').length;
+
+            document.getElementById('header-active-count').textContent = `${activeCount} ${activeCount === 1 ? 'activo' : 'activos'}`;
+            const totalEl = document.getElementById('settings-total-reports');
+            if (totalEl) totalEl.textContent = allReports.length;
+
+            ['nav-pending-badge-desktop', 'nav-pending-badge-mobile'].forEach(id => {
+                const el = document.getElementById(id);
+                if (pendingCount > 0) {
+                    el.textContent = pendingCount;
+                    el.classList.remove('hidden');
+                } else {
+                    el.classList.add('hidden');
+                }
+            });
+
+            renderPublicMarkers();
+            renderPublicList();
+            if (isAdminLoggedIn) renderAdminDashboard();
+            if (lightboxReportId) updateLightboxDynamicInfo();
+        }
+
+        // ==================== NAVEGACIÓN ====================
+        window.switchView = function(viewName) {
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+            document.getElementById(`view-${viewName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                const active = btn.dataset.nav === viewName;
+                btn.classList.toggle('bg-orange-600', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('text-slate-300', !active);
+                btn.classList.toggle('hover:text-white', !active);
+                btn.classList.toggle('hover:bg-slate-700', !active);
+            });
+
+            document.querySelectorAll('.nav-mobile-btn').forEach(btn => {
+                const active = btn.dataset.navMobile === viewName;
+                btn.classList.toggle('text-orange-600', active);
+                btn.classList.toggle('font-bold', active);
+                btn.classList.toggle('text-slate-500', !active);
+                btn.classList.toggle('font-semibold', !active);
+            });
+
+            if (viewName === 'map' && publicMap) {
+                setTimeout(() => publicMap.invalidateSize(), 120);
+            }
+            if (viewName === 'report') {
+                initPickerMap();
+                setTimeout(() => pickerMap && pickerMap.invalidateSize(), 150);
+            }
+            if (viewName === 'admin' && isAdminLoggedIn) {
+                renderAdminDashboard();
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        };
+
+        // ==================== MAPA PÚBLICO ====================
+        function initPublicMap() {
+            publicMap = L.map('public-map', { zoomControl: true }).setView(VILLA_REGINA_COORDS, 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap',
+                maxZoom: 19
+            }).addTo(publicMap);
+            publicMarkersLayer = L.layerGroup().addTo(publicMap);
+
+            publicMap.on('click', () => closeMapBottomSheet());
+        }
+
+        window.centerOnVillaRegina = function() {
+            if (publicMap) publicMap.flyTo(VILLA_REGINA_COORDS, 14, { duration: 0.8 });
+        };
+
+        window.setMapFilter = function(type, value) {
+            mapFilters[type] = value;
+            if (type === 'categoria') {
+                document.querySelectorAll('.map-cat-btn').forEach(btn => {
+                    const active = btn.dataset.cat === value;
+                    btn.classList.toggle('bg-[#0f172a]', active);
+                    btn.classList.toggle('text-white', active);
+                    btn.classList.toggle('bg-slate-100', !active);
+                    btn.classList.toggle('text-slate-700', !active);
+                });
+            }
+            renderPublicMarkers();
+        };
+
+        function createCustomPinIcon(r) {
+            const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+            const isActive = r.estado === 'activo';
+            const hasMedia = r.mediaType === 'image' || r.mediaType === 'video';
+            const mediaIcon = r.mediaType === 'video' ? 'fa-play' : 'fa-camera';
+
+            const html = `
+                <div class="custom-pin-wrapper">
+                    ${isActive ? `<div class="pin-pulse" style="background:${cat.color};"></div>` : ''}
+                    <div class="custom-pin" style="background:${cat.color};">
+                        <i class="fa-solid ${cat.icon}"></i>
+                    </div>
+                    ${hasMedia ? `<div class="pin-media-badge"><i class="fa-solid ${mediaIcon}"></i></div>` : ''}
+                </div>
+            `;
+            return L.divIcon({
+                className: 'custom-leaflet-icon',
+                html,
+                iconSize: [40, 40],
+                iconAnchor: [20, 38]
+            });
+        }
+
+        function renderPublicMarkers() {
+            if (!publicMarkersLayer) return;
+            publicMarkersLayer.clearLayers();
+
+            const approved = allReports.filter(r => r.moderacion === 'aprobado');
+            const search = (mapFilters.search || '').toLowerCase().trim();
+
+            const filtered = approved.filter(r => {
+                const matchCat = mapFilters.categoria === 'all' || r.categoria === mapFilters.categoria;
+                const matchEstado = mapFilters.estado === 'all' || r.estado === mapFilters.estado;
+                const catLabel = (CATEGORIES[r.categoria]?.label || '').toLowerCase();
+                const text = `${r.barrio || ''} ${r.calle || ''} ${r.descripcion || ''} ${r.subServicio || ''} ${catLabel}`.toLowerCase();
+                const matchSearch = !search || text.includes(search);
+                return matchCat && matchEstado && matchSearch;
+            });
+
+            document.getElementById('map-counter-badge').textContent = `${filtered.length} ${filtered.length === 1 ? 'punto' : 'puntos'}`;
+
+            filtered.forEach(r => {
+                if (typeof r.lat !== 'number' || typeof r.lng !== 'number') return;
+                const marker = L.marker([r.lat, r.lng], { icon: createCustomPinIcon(r) });
+                marker.on('click', (e) => {
+                    L.DomEvent.stopPropagation(e);
+                    openMapBottomSheet(r.id);
+                });
+                marker.addTo(publicMarkersLayer);
+            });
+        }
+
+        window.openMapBottomSheet = function(reportId) {
+            const r = allReports.find(item => item.id === reportId);
+            if (!r) return;
+            const sheet = document.getElementById('map-bottom-sheet');
+            const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+            const ws = WORK_STATUSES[r.estado] || WORK_STATUSES.activo;
+            const isVideo = r.mediaType === 'video';
+            const hasMedia = r.mediaType === 'image' || r.mediaType === 'video';
+
+            sheet.innerHTML = `
+                <div class="relative">
+                    <button onclick="closeMapBottomSheet()" class="absolute top-2.5 right-2.5 z-20 w-8 h-8 rounded-full bg-slate-900/75 hover:bg-slate-900 text-white flex items-center justify-center transition">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                    ${hasMedia ? `
+                        <div onclick="openLightbox('${r.id}')" class="relative h-40 w-full bg-slate-900 cursor-pointer group overflow-hidden">
+                            ${r.mediaThumbnail
+                                ? `<img src="${r.mediaThumbnail}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Evidencia">`
+                                : `<div class="w-full h-full flex items-center justify-center bg-slate-800 text-slate-400"><i class="fa-solid fa-image text-3xl"></i></div>`
+                            }
+                            ${isVideo ? `
+                                <div class="absolute inset-0 bg-black/35 flex items-center justify-center">
+                                    <div class="w-12 h-12 rounded-full bg-orange-600/95 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition">
+                                        <i class="fa-solid fa-play text-lg ml-0.5"></i>
+                                    </div>
+                                </div>` : ''
+                            }
+                            <span class="absolute top-2.5 left-2.5 text-[11px] font-bold px-2.5 py-1 rounded-lg ${ws.badge} shadow-sm">
+                                ${ws.dot} ${ws.label}
+                            </span>
+                            <span class="absolute bottom-2.5 right-2.5 text-[11px] font-bold bg-black/65 text-white px-2.5 py-1 rounded-full backdrop-blur-sm">
+                                <i class="fa-solid ${isVideo ? 'fa-play' : 'fa-expand'} mr-1"></i> ${isVideo ? 'Reproducir video' : 'Ver foto en grande'}
+                            </span>
+                        </div>
+                    ` : `
+                        <div class="px-4 pt-4">
+                            <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg ${ws.badge}">${ws.dot} ${ws.label}</span>
+                        </div>
+                    `}
+
+                    <div class="p-4 space-y-2.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-lg ${cat.bg}">
+                                <i class="fa-solid ${cat.icon} mr-1"></i>${cat.label}
+                            </span>
+                            ${r.subServicio ? `<span class="text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg bg-violet-600 text-white">${escapeHtml(r.subServicio)}</span>` : ''}
+                        </div>
+                        <div>
+                            <h4 class="font-extrabold text-base text-slate-900 leading-snug">${escapeHtml(r.calle)}</h4>
+                            <p class="text-xs text-slate-500 font-medium">${escapeHtml(r.barrio)} · ${formatDate(r.creadoEn)}</p>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-600 line-clamp-3">${escapeHtml(r.descripcion)}</p>
+                        <div class="flex items-center gap-2 pt-1">
+                            ${hasMedia ? `
+                                <button onclick="openLightbox('${r.id}')" class="flex-1 py-2.5 px-3 bg-[#0f172a] hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition">
+                                    ${isVideo ? '▶ Ver video' : '🔍 Ver foto'}
+                                </button>
+                            ` : ''}
+                            <button onclick="confirmReport('${r.id}')" class="${hasMedia ? '' : 'flex-1'} py-2.5 px-3 bg-orange-100 hover:bg-orange-200 text-orange-800 text-xs font-extrabold rounded-xl transition flex items-center justify-center gap-1.5">
+                                <i class="fa-solid fa-thumbs-up"></i> Confirmar (+1) · ${r.confirmaciones || 1}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+            sheet.classList.remove('hidden');
+        };
+
+        window.closeMapBottomSheet = function() {
+            document.getElementById('map-bottom-sheet').classList.add('hidden');
+        };
+
+        window.flyToReportOnMap = function(reportId) {
+            const rep = allReports.find(r => r.id === reportId);
+            if (!rep) return;
+            switchView('map');
+            setTimeout(() => {
+                if (publicMap) {
+                    publicMap.flyTo([rep.lat, rep.lng], 16, { duration: 0.85 });
+                    openMapBottomSheet(reportId);
+                }
+            }, 180);
+        };
+
+        // ==================== LISTADO PÚBLICO ====================
+        window.renderPublicList = function() {
+            const grid = document.getElementById('public-list-grid');
+            const search = (document.getElementById('list-search-input')?.value || '').toLowerCase().trim();
+            const catFilter = document.getElementById('list-category-filter')?.value || 'all';
+            const statusFilter = document.getElementById('list-status-filter')?.value || 'all';
+
+            const approved = allReports.filter(r => r.moderacion === 'aprobado');
+            const filtered = approved.filter(r => {
+                const matchCat = catFilter === 'all' || r.categoria === catFilter;
+                const matchStatus = statusFilter === 'all' || r.estado === statusFilter;
+                const catLabel = (CATEGORIES[r.categoria]?.label || '').toLowerCase();
+                const text = `${r.barrio || ''} ${r.calle || ''} ${r.descripcion || ''} ${r.subServicio || ''} ${catLabel}`.toLowerCase();
+                const matchSearch = !search || text.includes(search);
+                return matchCat && matchStatus && matchSearch;
+            });
+
+            if (filtered.length === 0) {
+                grid.innerHTML = `
+                    <div class="col-span-full bg-white rounded-3xl p-10 text-center border border-slate-200 space-y-2">
+                        <i class="fa-solid fa-map-pin text-3xl text-slate-300"></i>
+                        <p class="font-bold text-slate-700">No hay reportes publicados con estos filtros.</p>
+                        <p class="text-xs text-slate-500">Podés cargar uno nuevo desde la pestaña Reportar o cargar ejemplos desde Admin.</p>
+                    </div>`;
+                return;
+            }
+
+            grid.innerHTML = filtered.map(r => {
+                const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+                const ws = WORK_STATUSES[r.estado] || WORK_STATUSES.activo;
+                const isVideo = r.mediaType === 'video';
+                const hasMedia = r.mediaType === 'image' || r.mediaType === 'video';
+
+                return `
+                    <article class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition">
+                        ${hasMedia ? `
+                            <div onclick="openLightbox('${r.id}')" class="relative h-44 bg-slate-900 cursor-pointer group overflow-hidden">
+                                ${r.mediaThumbnail
+                                    ? `<img src="${r.mediaThumbnail}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" alt="Evidencia">`
+                                    : `<div class="w-full h-full flex items-center justify-center bg-slate-800 text-slate-400"><i class="fa-solid fa-image text-3xl"></i></div>`
+                                }
+                                ${isVideo
+                                    ? `<div class="absolute inset-0 bg-black/35 flex items-center justify-center">
+                                           <div class="w-12 h-12 rounded-full bg-orange-600/95 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition">
+                                               <i class="fa-solid fa-play text-lg ml-0.5"></i>
+                                           </div>
+                                       </div>`
+                                    : `<div class="absolute bottom-2 right-2 bg-black/60 text-white text-[10px] font-bold px-2 py-1 rounded-lg">
+                                           <i class="fa-solid fa-expand mr-1"></i> Ampliar
+                                       </div>`
+                                }
+                                <span class="absolute top-2.5 left-2.5 text-[11px] font-bold px-2.5 py-1 rounded-lg ${ws.badge} shadow-sm">
+                                    ${ws.dot} ${ws.label}
+                                </span>
+                            </div>
+                        ` : `
+                            <div class="px-4 pt-4">
+                                <span class="text-[11px] font-bold px-2.5 py-1 rounded-lg ${ws.badge}">${ws.dot} ${ws.label}</span>
+                            </div>
+                        `}
+                        <div class="p-4 flex-1 flex flex-col justify-between space-y-3">
+                            <div class="space-y-1.5">
+                                <div class="flex flex-wrap items-center justify-between gap-1">
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <span class="text-[11px] font-bold px-2 py-0.5 rounded-lg ${cat.bg}">
+                                            <i class="fa-solid ${cat.icon} mr-1"></i>${cat.label}
+                                        </span>
+                                        ${r.subServicio ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-lg bg-violet-600 text-white">${escapeHtml(r.subServicio)}</span>` : ''}
+                                    </div>
+                                    <span class="text-[11px] text-slate-400">${formatDate(r.creadoEn)}</span>
+                                </div>
+                                <h3 class="font-extrabold text-slate-900 text-base leading-snug">${escapeHtml(r.calle)}</h3>
+                                <p class="text-xs font-semibold text-slate-500">${escapeHtml(r.barrio)}</p>
+                                <p class="text-xs text-slate-600 line-clamp-2">${escapeHtml(r.descripcion)}</p>
+                            </div>
+                            <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+                                <button onclick="confirmReport('${r.id}')" class="flex-1 py-2 px-3 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                                    <i class="fa-solid fa-thumbs-up"></i> Confirmar (${r.confirmaciones || 1})
+                                </button>
+                                <button onclick="flyToReportOnMap('${r.id}')" class="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl transition flex items-center gap-1.5">
+                                    <i class="fa-solid fa-location-dot text-orange-600"></i> Ver en el mapa
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        };
+
+        // ==================== VISOR MULTIMEDIA (LIGHTBOX) ====================
+        window.openLightbox = async function(reportId) {
+            const rep = allReports.find(r => r.id === reportId);
+            if (!rep) return;
+
+            lightboxReportId = reportId;
+            const lb = document.getElementById('media-lightbox');
+            const imgEl = document.getElementById('lb-image');
+            const vidEl = document.getElementById('lb-video');
+            const loadEl = document.getElementById('lb-loading');
+            const loadTxt = document.getElementById('lb-loading-text');
+            const loadBar = document.getElementById('lb-loading-bar');
+
+            imgEl.classList.add('hidden');
+            vidEl.classList.add('hidden');
+            vidEl.pause();
+            vidEl.removeAttribute('src');
+            loadEl.classList.add('hidden');
+            loadBar.style.width = '0%';
+
+            updateLightboxDynamicInfo();
+            lb.classList.remove('hidden');
+            document.body.style.overflow = 'hidden';
+
+            if (rep.mediaType === 'video' && rep.videoChunksCount > 0) {
+                if (videoMemoryCache.has(rep.id)) {
+                    vidEl.src = videoMemoryCache.get(rep.id);
+                    vidEl.classList.remove('hidden');
+                    return;
+                }
+                loadEl.classList.remove('hidden');
+                try {
+                    let fullBase64 = '';
+                    const total = rep.videoChunksCount;
+                    for (let i = 0; i < total; i++) {
+                        loadTxt.textContent = `Descargando video (${i + 1}/${total})...`;
+                        const chunkSnap = await get(ref(db, `media_chunks/${rep.id}/${i}`));
+                        if (chunkSnap.exists()) {
+                            fullBase64 += chunkSnap.val();
+                        }
+                        loadBar.style.width = `${Math.round(((i + 1) / total) * 100)}%`;
+                    }
+                    loadEl.classList.add('hidden');
+                    if (fullBase64) {
+                        const dataUrl = fullBase64.startsWith('data:')
+                            ? fullBase64
+                            : `data:${rep.videoMime || 'video/mp4'};base64,${fullBase64}`;
+                        videoMemoryCache.set(rep.id, dataUrl);
+                        vidEl.src = dataUrl;
+                        vidEl.classList.remove('hidden');
+                    } else {
+                        showToast('No se encontraron los fragmentos del video.', 'error');
+                    }
+                } catch (err) {
+                    handleFirebaseError(err);
+                    loadEl.classList.add('hidden');
+                    showToast('Error al descargar el video.', 'error');
+                }
+            } else if (rep.mediaThumbnail) {
+                imgEl.src = rep.mediaThumbnail;
+                imgEl.classList.remove('hidden');
+            }
+        };
+
+        function updateLightboxDynamicInfo() {
+            const rep = allReports.find(r => r.id === lightboxReportId);
+            if (!rep) return;
+            const cat = CATEGORIES[rep.categoria] || CATEGORIES.otros;
+            const ws = WORK_STATUSES[rep.estado] || WORK_STATUSES.activo;
+
+            const catBadge = document.getElementById('lb-category-badge');
+            catBadge.className = `inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg ${cat.bg}`;
+            catBadge.innerHTML = `<i class="fa-solid ${cat.icon}"></i> ${cat.label}`;
+
+            const srvBadge = document.getElementById('lb-service-badge');
+            if (rep.subServicio) {
+                srvBadge.textContent = rep.subServicio;
+                srvBadge.classList.remove('hidden');
+            } else {
+                srvBadge.classList.add('hidden');
+            }
+
+            const stBadge = document.getElementById('lb-status-badge');
+            stBadge.className = `text-xs font-bold px-2.5 py-1 rounded-lg ${ws.badge}`;
+            stBadge.textContent = `${ws.dot} ${ws.label}`;
+
+            document.getElementById('lb-street').textContent = rep.calle;
+            document.getElementById('lb-neighborhood').textContent = `${rep.barrio} · Villa Regina`;
+            document.getElementById('lb-date').textContent = formatDate(rep.creadoEn);
+            document.getElementById('lb-description').textContent = rep.descripcion;
+            document.getElementById('lb-confirm-text').textContent = `Confirmar problema (+1) · ${rep.confirmaciones || 1}`;
+        }
+
+        window.closeLightbox = function() {
+            const vidEl = document.getElementById('lb-video');
+            vidEl.pause();
+            vidEl.removeAttribute('src');
+            document.getElementById('media-lightbox').classList.add('hidden');
+            document.body.style.overflow = '';
+            lightboxReportId = null;
+        };
+
+        window.confirmSelectedReport = function() {
+            if (lightboxReportId) confirmReport(lightboxReportId);
+        };
+
+        window.locateFromLightbox = function() {
+            const id = lightboxReportId;
+            closeLightbox();
+            if (id) flyToReportOnMap(id);
+        };
+
+        // ==================== CONFIRMAR PROBLEMA (+1 con runTransaction) ====================
+        window.confirmReport = async function(reportId) {
+            if (confirmedIds.has(reportId)) {
+                showToast('Ya confirmaste este problema desde este dispositivo.', 'info');
+                return;
+            }
+            try {
+                await runTransaction(ref(db, `reportes/${reportId}/confirmaciones`), (current) => {
+                    return (Number(current) || 1) + 1;
+                });
+                confirmedIds.add(reportId);
+                sessionStorage.setItem('pc_vr_confirmed', JSON.stringify([...confirmedIds]));
+                showToast('¡Gracias! Sumaste tu confirmación (+1).', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('No se pudo registrar la confirmación.', 'error');
+            }
+        };
+
+        // ==================== FORMULARIO + MINI-MAPA + COMPRESIÓN ====================
+        function initPickerMap() {
+            if (pickerMap) return;
+            pickerMap = L.map('picker-map').setView(VILLA_REGINA_COORDS, 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap',
+                maxZoom: 19
+            }).addTo(pickerMap);
+
+            pickerMarker = L.marker(VILLA_REGINA_COORDS, { draggable: true }).addTo(pickerMap);
+            pickerMap.on('click', (e) => setPickerPosition(e.latlng.lat, e.latlng.lng));
+            pickerMarker.on('dragend', () => {
+                const pos = pickerMarker.getLatLng();
+                setPickerPosition(pos.lat, pos.lng);
+            });
+        }
+
+        function setPickerPosition(lat, lng) {
+            pickerLatLng = { lat, lng };
+            if (pickerMarker) pickerMarker.setLatLng([lat, lng]);
+            document.getElementById('picker-coords-text').textContent = `Lat: ${lat.toFixed(5)}, Lng: ${lng.toFixed(5)}`;
+        }
+
+        window.useMyGPS = function() {
+            if (!navigator.geolocation) {
+                showToast('Tu navegador no soporta GPS.', 'warning');
+                return;
+            }
+            showToast('Obteniendo ubicación GPS...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    setPickerPosition(pos.coords.latitude, pos.coords.longitude);
+                    if (pickerMap) pickerMap.flyTo([pos.coords.latitude, pos.coords.longitude], 16);
+                    showToast('Ubicación marcada con GPS.', 'success');
+                },
+                () => showToast('No se pudo obtener el GPS. Tocá el mapa para marcar el punto.', 'warning'),
+                { enableHighAccuracy: true, timeout: 8000 }
+            );
+        };
+
+        window.selectFormCategory = function(catKey) {
+            document.getElementById('form-categoria').value = catKey;
+            document.querySelectorAll('.cat-choice').forEach(btn => {
+                const active = btn.dataset.formCat === catKey;
+                btn.classList.toggle('border-orange-500', active);
+                btn.classList.toggle('bg-orange-50/70', active);
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-orange-200', active);
+                btn.classList.toggle('border-slate-200', !active);
+            });
+
+            const serviceBox = document.getElementById('service-type-container');
+            if (catKey === 'servicios') {
+                serviceBox.classList.remove('hidden');
+            } else {
+                serviceBox.classList.add('hidden');
+                document.getElementById('form-subservicio').value = '';
+                document.querySelectorAll('.service-chip').forEach(c => {
+                    c.classList.remove('bg-violet-600', 'text-white', 'border-violet-600');
+                    c.classList.add('bg-white', 'text-violet-900', 'border-violet-200');
+                });
+            }
+        };
+
+        window.selectServiceType = function(serviceName) {
+            document.getElementById('form-subservicio').value = serviceName;
+            document.querySelectorAll('.service-chip').forEach(chip => {
+                const active = chip.dataset.service === serviceName;
+                chip.classList.toggle('bg-violet-600', active);
+                chip.classList.toggle('text-white', active);
+                chip.classList.toggle('border-violet-600', active);
+                chip.classList.toggle('bg-white', !active);
+                chip.classList.toggle('text-violet-900', !active);
+                chip.classList.toggle('border-violet-200', !active);
+            });
+        };
+
+        window.handleMediaSelected = async function(event) {
+            const file = event.target.files?.[0];
+            if (!file) return;
+
+            if (file.type.startsWith('image/')) {
+                try {
+                    const dataUrl = await compressImageAdaptive(file);
+                    formMedia = { mediaType: 'image', mediaThumbnail: dataUrl };
+                    showMediaPreview('image', dataUrl, `Foto optimizada (${Math.round(dataUrl.length / 1024)} KB)`);
+                } catch {
+                    showToast('No se pudo procesar la foto.', 'error');
+                }
+            } else if (file.type.startsWith('video/')) {
+                const MAX_VIDEO = 4.5 * 1024 * 1024;
+                if (file.size > MAX_VIDEO) {
+                    showToast('El video supera los 4.5 MB. Grabá un clip más corto o subí una foto.', 'error');
+                    event.target.value = '';
+                    return;
+                }
+                try {
+                    const [videoDataUrl, posterDataUrl] = await Promise.all([
+                        readFileAsDataURL(file),
+                        generateVideoPoster(file)
+                    ]);
+                    formMedia = {
+                        mediaType: 'video',
+                        mediaThumbnail: posterDataUrl,
+                        videoDataUrl,
+                        videoMime: file.type || 'video/mp4'
+                    };
+                    showMediaPreview('video', videoDataUrl, `Video listo (${(file.size / (1024 * 1024)).toFixed(2)} MB)`);
+                } catch {
+                    showToast('No se pudo leer el video.', 'error');
+                }
+            } else {
+                showToast('Formato no soportado. Elegí una foto o video.', 'warning');
+            }
+        };
+
+        function readFileAsDataURL(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => resolve(e.target.result);
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function compressImageAdaptive(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const MAX_DIM = 1024;
+                        let { width, height } = img;
+                        if (width > MAX_DIM || height > MAX_DIM) {
+                            if (width > height) {
+                                height = Math.round((height * MAX_DIM) / width);
+                                width = MAX_DIM;
+                            } else {
+                                width = Math.round((width * MAX_DIM) / height);
+                                height = MAX_DIM;
+                            }
+                        }
+                        const canvas = document.createElement('canvas');
+                        canvas.width = width;
+                        canvas.height = height;
+                        canvas.getContext('2d').drawImage(img, 0, 0, width, height);
+
+                        let quality = 0.78;
+                        let result = canvas.toDataURL('image/jpeg', quality);
+                        while (result.length > 300 * 1024 && quality > 0.35) {
+                            quality -= 0.1;
+                            result = canvas.toDataURL('image/jpeg', quality);
+                        }
+                        resolve(result);
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function generateVideoPoster(file) {
+            return new Promise((resolve) => {
+                const video = document.createElement('video');
+                video.muted = true;
+                video.playsInline = true;
+                const objUrl = URL.createObjectURL(file);
+                video.src = objUrl;
+
+                const finish = (poster) => {
+                    URL.revokeObjectURL(objUrl);
+                    resolve(poster);
+                };
+
+                video.onloadeddata = () => {
+                    video.currentTime = Math.min(0.5, video.duration ? video.duration / 2 : 0.1);
+                };
+                video.onseeked = () => {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const maxW = 640;
+                        const scale = Math.min(1, maxW / (video.videoWidth || 640));
+                        canvas.width = Math.round((video.videoWidth || 640) * scale);
+                        canvas.height = Math.round((video.videoHeight || 360) * scale);
+                        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+                        finish(canvas.toDataURL('image/jpeg', 0.65));
+                    } catch {
+                        finish('');
+                    }
+                };
+                video.onerror = () => finish('');
+            });
+        }
+
+        function showMediaPreview(type, src, label) {
+            document.getElementById('media-dropzone').classList.add('hidden');
+            document.getElementById('media-preview-box').classList.remove('hidden');
+            const img = document.getElementById('preview-img');
+            const vid = document.getElementById('preview-video');
+
+            if (type === 'image') {
+                img.src = src;
+                img.classList.remove('hidden');
+                vid.classList.add('hidden');
+            } else {
+                vid.src = src;
+                vid.classList.remove('hidden');
+                img.classList.add('hidden');
+            }
+            document.getElementById('media-info-badge').textContent = label;
+        }
+
+        window.clearMediaSelection = function() {
+            formMedia = null;
+            document.getElementById('form-media-input').value = '';
+            document.getElementById('media-preview-box').classList.add('hidden');
+            document.getElementById('media-dropzone').classList.remove('hidden');
+            document.getElementById('preview-video').pause();
+        };
+
+        window.handleReportSubmit = async function(event) {
+            event.preventDefault();
+
+            const categoria = document.getElementById('form-categoria').value;
+            if (!categoria) {
+                showToast('Elegí una categoría.', 'warning');
+                return;
+            }
+            const subServicio = document.getElementById('form-subservicio').value;
+            if (categoria === 'servicios' && !subServicio) {
+                showToast('Indicá qué servicio está cortado o faltante.', 'warning');
+                return;
+            }
+
+            const btn = document.getElementById('submit-report-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Enviando online...';
+
+            const progWrap = document.getElementById('upload-progress-wrap');
+            const progBar = document.getElementById('upload-progress-bar');
+            const progPct = document.getElementById('upload-progress-pct');
+            const progLabel = document.getElementById('upload-progress-label');
+
+            try {
+                const newRef = push(ref(db, 'reportes'));
+                const reportId = newRef.key;
+
+                let videoChunksCount = 0;
+                if (formMedia && formMedia.mediaType === 'video' && formMedia.videoDataUrl) {
+                    const CHUNK_SIZE = 180000;
+                    const dataStr = formMedia.videoDataUrl;
+                    videoChunksCount = Math.ceil(dataStr.length / CHUNK_SIZE);
+
+                    progWrap.classList.remove('hidden');
+                    for (let i = 0; i < videoChunksCount; i++) {
+                        const part = dataStr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+                        progLabel.textContent = `Subiendo video ${i + 1}/${videoChunksCount}...`;
+                        await set(ref(db, `media_chunks/${reportId}/${i}`), part);
+                        const pct = Math.round(((i + 1) / videoChunksCount) * 100);
+                        progBar.style.width = `${pct}%`;
+                        progPct.textContent = `${pct}%`;
+                    }
+                    progWrap.classList.add('hidden');
+                }
+
+                const moderacionInicial = appSettings.autoApprove ? 'aprobado' : 'pendiente';
+
+                const reportData = {
+                    id: reportId,
+                    categoria,
+                    subServicio: categoria === 'servicios' ? subServicio : '',
+                    barrio: document.getElementById('form-barrio').value.trim(),
+                    calle: document.getElementById('form-calle').value.trim(),
+                    descripcion: document.getElementById('form-descripcion').value.trim(),
+                    lat: pickerLatLng.lat,
+                    lng: pickerLatLng.lng,
+                    estado: 'activo',
+                    moderacion: moderacionInicial,
+                    motivoRechazo: '',
+                    confirmaciones: 1,
+                    mediaType: formMedia ? formMedia.mediaType : 'none',
+                    mediaThumbnail: formMedia ? (formMedia.mediaThumbnail || '') : '',
+                    videoChunksCount,
+                    videoMime: formMedia?.videoMime || '',
+                    creadoEn: Date.now()
+                };
+
+                await set(newRef, reportData);
+
+                // Resetear formulario
+                document.getElementById('report-form').reset();
+                document.getElementById('form-categoria').value = '';
+                document.getElementById('form-subservicio').value = '';
+                document.getElementById('service-type-container').classList.add('hidden');
+                document.querySelectorAll('.cat-choice').forEach(b => {
+                    b.classList.remove('border-orange-500', 'bg-orange-50/70', 'ring-2', 'ring-orange-200');
+                    b.classList.add('border-slate-200');
+                });
+                clearMediaSelection();
+
+                const banner = document.getElementById('report-sent-banner');
+                const sub = document.getElementById('report-sent-subtext');
+                sub.textContent = moderacionInicial === 'aprobado'
+                    ? 'Quedó publicado en vivo en el mapa de todos los celulares.'
+                    : 'Fue enviado a revisión del moderador para aprobarlo y publicarlo en el mapa.';
+                banner.classList.remove('hidden');
+
+                showToast('¡Reporte enviado a Firebase!', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                progWrap.classList.add('hidden');
+                showToast('Error al enviar el reporte. Verificá tu conexión o las reglas de Firebase.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-cloud-arrow-up"></i> Enviar reporte online';
+            }
+        };
+
+        // ==================== PANEL DE MODERACIÓN (ADMIN) ====================
+        window.handleAdminLogin = function(event) {
+            event.preventDefault();
+            const pin = document.getElementById('admin-pin-input').value.trim();
+            if (pin === appSettings.adminPin) {
+                isAdminLoggedIn = true;
+                document.getElementById('admin-pin-input').value = '';
+                document.getElementById('admin-login-box').classList.add('hidden');
+                document.getElementById('admin-dashboard').classList.remove('hidden');
+                renderAdminDashboard();
+                updateSettingsUI();
+                showToast('Panel de moderación abierto.', 'success');
+            } else {
+                showToast('PIN incorrecto.', 'error');
+            }
+        };
+
+        window.logoutAdmin = function() {
+            isAdminLoggedIn = false;
+            document.getElementById('admin-dashboard').classList.add('hidden');
+            document.getElementById('admin-login-box').classList.remove('hidden');
+        };
+
+        window.switchAdminTab = function(tabName) {
+            document.querySelectorAll('.admin-tab-content').forEach(c => c.classList.add('hidden'));
+            document.getElementById(`admin-tab-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.admin-tab-btn').forEach(btn => {
+                const active = btn.dataset.adminTab === tabName;
+                btn.classList.toggle('bg-[#0f172a]', active);
+                btn.classList.toggle('text-white', active);
+                btn.classList.toggle('bg-white', !active);
+                btn.classList.toggle('text-slate-600', !active);
+                btn.classList.toggle('hover:bg-slate-100', !active);
+            });
+        };
+
+        function renderAdminDashboard() {
+            const pending = allReports.filter(r => r.moderacion === 'pendiente');
+            const published = allReports.filter(r => r.moderacion === 'aprobado');
+            const rejected = allReports.filter(r => r.moderacion === 'rechazado');
+
+            document.getElementById('metric-pending').textContent = pending.length;
+            document.getElementById('metric-published').textContent = published.length;
+            document.getElementById('metric-rejected').textContent = rejected.length;
+            document.getElementById('admin-tab-pending-count').textContent = pending.length;
+
+            // 1. Pendientes
+            const pendingEl = document.getElementById('admin-tab-pending');
+            if (pending.length === 0) {
+                pendingEl.innerHTML = `<div class="bg-white rounded-3xl p-8 text-center border border-slate-200 text-slate-500 text-sm">No hay reportes pendientes. Apenas un vecino suba uno aparecerá acá en vivo.</div>`;
+            } else {
+                pendingEl.innerHTML = pending.map(r => {
+                    const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+                    const isVideo = r.mediaType === 'video';
+                    const hasMedia = r.mediaType === 'image' || r.mediaType === 'video';
+                    return `
+                        <div class="bg-white rounded-3xl p-4 sm:p-5 border border-orange-200 shadow-sm flex flex-col sm:flex-row gap-4">
+                            ${hasMedia ? `
+                                <div onclick="openLightbox('${r.id}')" class="w-full sm:w-44 h-36 rounded-2xl bg-slate-900 overflow-hidden shrink-0 cursor-pointer relative group">
+                                    ${r.mediaThumbnail ? `<img src="${r.mediaThumbnail}" class="w-full h-full object-cover group-hover:scale-105 transition">` : ''}
+                                    ${isVideo ? `<div class="absolute inset-0 bg-black/40 flex items-center justify-center"><i class="fa-solid fa-play-circle text-3xl text-orange-400"></i></div>` : ''}
+                                    <span class="absolute bottom-1.5 right-1.5 bg-black/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">Ver grande</span>
+                                </div>
+                            ` : ''}
+                            <div class="flex-1 flex flex-col justify-between space-y-3">
+                                <div class="space-y-1">
+                                    <div class="flex flex-wrap items-center justify-between gap-1">
+                                        <div class="flex flex-wrap items-center gap-1">
+                                            <span class="text-xs font-bold px-2.5 py-0.5 rounded-lg ${cat.bg}"><i class="fa-solid ${cat.icon} mr-1"></i>${cat.label}</span>
+                                            ${r.subServicio ? `<span class="text-xs font-extrabold px-2.5 py-0.5 rounded-lg bg-violet-600 text-white">${escapeHtml(r.subServicio)}</span>` : ''}
+                                        </div>
+                                        <span class="text-xs text-slate-400">${formatDate(r.creadoEn)}</span>
+                                    </div>
+                                    <h4 class="font-extrabold text-slate-900 text-base">${escapeHtml(r.calle)}</h4>
+                                    <p class="text-xs font-semibold text-slate-500">${escapeHtml(r.barrio)} · (${Number(r.lat).toFixed(4)}, ${Number(r.lng).toFixed(4)})</p>
+                                    <p class="text-sm text-slate-700">${escapeHtml(r.descripcion)}</p>
+                                </div>
+                                <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                                    <button onclick="approveReport('${r.id}')" class="flex-1 sm:flex-initial px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                                        <i class="fa-solid fa-check"></i> Aprobar y Publicar
+                                    </button>
+                                    <button onclick="openRejectModal('${r.id}')" class="flex-1 sm:flex-initial px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5">
+                                        <i class="fa-solid fa-ban"></i> Rechazar
+                                    </button>
+                                </div>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            // 2. Publicados
+            const pubEl = document.getElementById('admin-tab-published');
+            if (published.length === 0) {
+                pubEl.innerHTML = `<div class="bg-white rounded-3xl p-8 text-center border border-slate-200 text-slate-500 text-sm">Todavía no hay reportes publicados en el mapa.</div>`;
+            } else {
+                pubEl.innerHTML = published.map(r => {
+                    const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+                    return `
+                        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3.5">
+                                <div onclick="openLightbox('${r.id}')" class="w-14 h-14 rounded-xl bg-slate-900 overflow-hidden shrink-0 cursor-pointer relative flex items-center justify-center">
+                                    ${r.mediaThumbnail ? `<img src="${r.mediaThumbnail}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-image text-slate-400"></i>`}
+                                    ${r.mediaType === 'video' ? `<i class="fa-solid fa-play text-white text-xs absolute"></i>` : ''}
+                                </div>
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${cat.bg}">${cat.label}</span>
+                                        ${r.subServicio ? `<span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-violet-600 text-white">${escapeHtml(r.subServicio)}</span>` : ''}
+                                    </div>
+                                    <h4 class="font-bold text-slate-900 text-sm mt-0.5">${escapeHtml(r.calle)}</h4>
+                                    <p class="text-xs text-slate-500">${escapeHtml(r.barrio)} · ${r.confirmaciones || 1} confirmaciones</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                                <select onchange="changeWorkStatus('${r.id}', this.value)" class="text-xs font-bold bg-slate-100 border border-slate-200 rounded-xl px-2.5 py-2 text-slate-700">
+                                    <option value="activo" ${r.estado === 'activo' ? 'selected' : ''}>🔴 Activo</option>
+                                    <option value="en_reparacion" ${r.estado === 'en_reparacion' ? 'selected' : ''}>🟠 En reparación</option>
+                                    <option value="resuelto" ${r.estado === 'resuelto' ? 'selected' : ''}>🟢 Resuelto</option>
+                                </select>
+                                <button onclick="flyToReportOnMap('${r.id}')" class="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl transition" title="Ver en mapa">
+                                    <i class="fa-solid fa-location-dot text-orange-600"></i>
+                                </button>
+                                <button onclick="deleteReportPermanently('${r.id}')" class="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition" title="Eliminar">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+
+            // 3. Rechazados
+            const rejEl = document.getElementById('admin-tab-rejected');
+            if (rejected.length === 0) {
+                rejEl.innerHTML = `<div class="bg-white rounded-3xl p-8 text-center border border-slate-200 text-slate-500 text-sm">No hay reportes rechazados.</div>`;
+            } else {
+                rejEl.innerHTML = rejected.map(r => {
+                    const cat = CATEGORIES[r.categoria] || CATEGORIES.otros;
+                    return `
+                        <div class="bg-white rounded-2xl p-4 border border-red-100 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3.5">
+                                <div onclick="openLightbox('${r.id}')" class="w-14 h-14 rounded-xl bg-slate-900 overflow-hidden shrink-0 cursor-pointer opacity-75 flex items-center justify-center">
+                                    ${r.mediaThumbnail ? `<img src="${r.mediaThumbnail}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-image text-slate-400"></i>`}
+                                </div>
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-1">
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md ${cat.bg}">${cat.label}</span>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-md bg-red-100 text-red-700">Motivo: ${escapeHtml(r.motivoRechazo || 'Sin especificar')}</span>
+                                    </div>
+                                    <h4 class="font-bold text-slate-900 text-sm mt-0.5">${escapeHtml(r.calle)}</h4>
+                                    <p class="text-xs text-slate-500">${escapeHtml(r.barrio)}</p>
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button onclick="approveReport('${r.id}')" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs rounded-xl transition">Re-aprobar</button>
+                                <button onclick="deleteReportPermanently('${r.id}')" class="p-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl transition" title="Eliminar definitivamente">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>`;
+                }).join('');
+            }
+        }
+
+        window.approveReport = async function(id) {
+            try {
+                await update(ref(db, `reportes/${id}`), { moderacion: 'aprobado', motivoRechazo: '' });
+                showToast('Reporte aprobado y publicado en vivo.', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al aprobar el reporte.', 'error');
+            }
+        };
+
+        window.changeWorkStatus = async function(id, nuevoEstado) {
+            try {
+                await update(ref(db, `reportes/${id}`), { estado: nuevoEstado });
+                showToast('Estado actualizado en tiempo real.', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al cambiar estado.', 'error');
+            }
+        };
+
+        window.openRejectModal = function(id) {
+            pendingRejectId = id;
+            document.getElementById('reject-modal').classList.remove('hidden');
+        };
+
+        window.closeRejectModal = function() {
+            pendingRejectId = null;
+            document.getElementById('custom-reject-reason').value = '';
+            document.getElementById('reject-modal').classList.add('hidden');
+        };
+
+        window.confirmCustomReject = function() {
+            const custom = document.getElementById('custom-reject-reason').value.trim();
+            if (!custom) {
+                showToast('Escribí un motivo para rechazar.', 'warning');
+                return;
+            }
+            confirmReject(custom);
+        };
+
+        window.confirmReject = async function(reason) {
+            if (!pendingRejectId) return;
+            try {
+                await update(ref(db, `reportes/${pendingRejectId}`), {
+                    moderacion: 'rechazado',
+                    motivoRechazo: reason
+                });
+                showToast(`Reporte rechazado (${reason}).`, 'info');
+                closeRejectModal();
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al rechazar.', 'error');
+            }
+        };
+
+        window.deleteReportPermanently = async function(id) {
+            try {
+                await Promise.all([
+                    remove(ref(db, `reportes/${id}`)),
+                    remove(ref(db, `media_chunks/${id}`))
+                ]);
+                videoMemoryCache.delete(id);
+                showToast('Reporte eliminado de Firebase.', 'info');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al eliminar.', 'error');
+            }
+        };
+
+        // ==================== CONFIGURACIÓN ====================
+        function updateSettingsUI() {
+            const isDirect = appSettings.autoApprove === true;
+            const btnPre = document.getElementById('mode-btn-pre');
+            const btnDir = document.getElementById('mode-btn-direct');
+            const hint = document.getElementById('form-mode-hint');
+
+            if (btnPre && btnDir) {
+                btnPre.classList.toggle('border-orange-500', !isDirect);
+                btnPre.classList.toggle('bg-orange-50/50', !isDirect);
+                btnPre.classList.toggle('border-slate-200', isDirect);
+
+                btnDir.classList.toggle('border-orange-500', isDirect);
+                btnDir.classList.toggle('bg-orange-50/50', isDirect);
+                btnDir.classList.toggle('border-slate-200', !isDirect);
+            }
+            if (hint) {
+                hint.textContent = isDirect
+                    ? 'Modo publicación directa activo: tu reporte sale al instante en el mapa público.'
+                    : 'Tu reporte se envía online y aparece en el mapa apenas el moderador lo aprueba.';
+            }
+        }
+
+        window.setAutoApprove = async function(val) {
+            try {
+                await update(ref(db, 'settings'), { autoApprove: val });
+                showToast(val ? 'Publicación directa online activada.' : 'Moderación previa activada.', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error guardando configuración.', 'error');
+            }
+        };
+
+        window.updateAdminPin = async function() {
+            const newPin = document.getElementById('new-admin-pin').value.trim();
+            if (newPin.length < 4) {
+                showToast('El PIN debe tener al menos 4 caracteres.', 'warning');
+                return;
+            }
+            try {
+                await update(ref(db, 'settings'), { adminPin: newPin });
+                document.getElementById('new-admin-pin').value = '';
+                showToast('PIN actualizado en Firebase.', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error actualizando el PIN.', 'error');
+            }
+        };
+
+        // ==================== 6 EJEMPLOS DE VILLA REGINA ====================
+        function generateDemoImage(bg1, bg2, badge, title, subtitle) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 800;
+            canvas.height = 500;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 800, 500);
+            grad.addColorStop(0, bg1);
+            grad.addColorStop(1, bg2);
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 800, 500);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.07)';
+            ctx.beginPath();
+            ctx.arc(670, 120, 175, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(255,255,255,0.18)';
+            ctx.fillRect(50, 55, 340, 42);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 19px Inter, sans-serif';
+            ctx.fillText(badge, 68, 83);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 40px Inter, sans-serif';
+            ctx.fillText(title, 50, 240);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.88)';
+            ctx.font = '500 23px Inter, sans-serif';
+            ctx.fillText(subtitle, 50, 290);
+
+            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.font = 'bold 17px Inter, sans-serif';
+            ctx.fillText('PUNTO CRÍTICO · VILLA REGINA, RÍO NEGRO', 50, 445);
+            return canvas.toDataURL('image/jpeg', 0.78);
+        }
+
+        window.loadDemoReports = async function() {
+            const btn = document.getElementById('load-demo-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Cargando...';
+
+            const demos = [
+                {
+                    categoria: 'baches', subServicio: '',
+                    calle: 'Av. Rivadavia al 350', barrio: 'Centro',
+                    descripcion: 'Bache profundo sobre el carril principal. Varios autos tuvieron que frenar de golpe.',
+                    lat: -39.0998, lng: -67.0815, estado: 'activo', moderacion: 'aprobado',
+                    confirmaciones: 14, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#c2410c', '#431407', 'BACHES / POZOS', 'Pozo profundo en calzada', 'Av. Rivadavia al 350 · Centro'),
+                    creadoEn: Date.now() - 3600000 * 2, esEjemplo: true
+                },
+                {
+                    categoria: 'iluminacion', subServicio: '',
+                    calle: 'Plaza de los Próceres (sector norte)', barrio: 'Centro',
+                    descripcion: 'Tres luminarias apagadas hace una semana sobre la vereda perimetral.',
+                    lat: -39.1012, lng: -67.0838, estado: 'activo', moderacion: 'aprobado',
+                    confirmaciones: 9, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#b45309', '#451a03', 'FALTA DE ILUMINACIÓN', 'Sector a oscuras de noche', 'Plaza de los Próceres · Centro'),
+                    creadoEn: Date.now() - 3600000 * 4, esEjemplo: true
+                },
+                {
+                    categoria: 'servicios', subServicio: 'Electricidad / Luz',
+                    calle: 'Calle Los Cipreses al 400', barrio: 'Barrio Este',
+                    descripcion: 'Corte total de luz en dos manzanas desde el mediodía.',
+                    lat: -39.1025, lng: -67.0680, estado: 'activo', moderacion: 'aprobado',
+                    confirmaciones: 18, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#5b21b6', '#2e1065', 'CORTE DE SERVICIO: LUZ', 'Sin energía eléctrica', 'Los Cipreses al 400 · Barrio Este'),
+                    creadoEn: Date.now() - 3600000 * 5, esEjemplo: true
+                },
+                {
+                    categoria: 'senalizacion', subServicio: '',
+                    calle: 'Av. 9 de Julio y Reconquista', barrio: 'Barrio Nuevo',
+                    descripcion: 'Corte de calle por zanjeo sin vallas ni carteles reflectivos.',
+                    lat: -39.0955, lng: -67.0890, estado: 'activo', moderacion: 'aprobado',
+                    confirmaciones: 11, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#991b1b', '#450a0a', 'FALTA DE SEÑALIZACIÓN', 'Obra sin vallas ni carteles', 'Av. 9 de Julio y Reconquista'),
+                    creadoEn: Date.now() - 3600000 * 7, esEjemplo: true
+                },
+                {
+                    categoria: 'canerias', subServicio: '',
+                    calle: 'Subida al Indio Comahue', barrio: 'Barrio Gardín',
+                    descripcion: 'Pérdida de agua potable corriendo por el cordón desde ayer.',
+                    lat: -39.0928, lng: -67.0820, estado: 'en_reparacion', moderacion: 'aprobado',
+                    confirmaciones: 7, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#0369a1', '#082f49', 'CAÑERÍAS ROTAS', 'Pérdida constante de agua', 'Subida al Indio Comahue'),
+                    creadoEn: Date.now() - 3600000 * 10, esEjemplo: true
+                },
+                {
+                    categoria: 'basura', subServicio: '',
+                    calle: 'Calle España y 25 de Mayo', barrio: 'Centro',
+                    descripcion: 'Contenedor desbordado y ramas en la esquina sin recolectar hace varios días.',
+                    lat: -39.1006, lng: -67.0792, estado: 'activo', moderacion: 'aprobado',
+                    confirmaciones: 6, mediaType: 'image',
+                    mediaThumbnail: generateDemoImage('#15803d', '#052e16', 'BASURA ACUMULADA', 'Residuos sin recolectar', 'Calle España y 25 de Mayo · Centro'),
+                    creadoEn: Date.now() - 3600000 * 14, esEjemplo: true
+                }
+            ];
+
+            try {
+                for (const d of demos) {
+                    const newRef = push(ref(db, 'reportes'));
+                    await set(newRef, { ...d, id: newRef.key, motivoRechazo: '', videoChunksCount: 0, videoMime: '' });
+                }
+                showToast('¡Se cargaron 6 ejemplos de Villa Regina!', 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al cargar ejemplos.', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Cargar 6 ejemplos de Villa Regina';
+            }
+        };
+
+        window.deleteDemoReports = async function() {
+            const demos = allReports.filter(r => r.esEjemplo === true);
+            if (demos.length === 0) {
+                showToast('No hay reportes de ejemplo para borrar.', 'info');
+                return;
+            }
+            try {
+                await Promise.all(demos.map(d => remove(ref(db, `reportes/${d.id}`))));
+                showToast(`Se borraron ${demos.length} reportes de ejemplo.`, 'success');
+            } catch (err) {
+                handleFirebaseError(err);
+                showToast('Error al borrar ejemplos.', 'error');
+            }
+        };
+
+        // ==================== UTILIDADES ====================
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatDate(ts) {
+            if (!ts) return '';
+            return new Date(ts).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        }
+
+        window.showToast = function(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-red-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                info: 'bg-[#0f172a] text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2.5 animate-modal ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3600);
+        };
+    </script>
+</body>
+</html>
